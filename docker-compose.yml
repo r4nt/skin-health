@@ -1,0 +1,71 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-skinhealth}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-skinhealth}
+    volumes:
+      - ${SKIN_HEALTH_PG_DATA:-skin_health_pg_data}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-skinhealth} -d ${POSTGRES_DB:-skinhealth}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-skinhealth}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-skinhealth}
+      STORAGE_ROOT: /data
+      FRONTEND_DIST_DIR: /app/frontend_dist
+      DEFAULT_CHECKIN_DAYS: ${DEFAULT_CHECKIN_DAYS:-180}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-26214400}
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
+      VLM_PROVIDER: ${VLM_PROVIDER:-gemini}
+      VLM_MODEL_ID: ${VLM_MODEL_ID:-gemini-2.5-pro}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local_cv}
+      EMBEDDING_MODEL_ID: ${EMBEDDING_MODEL_ID:-local-lab-texture-v1}
+      EMBEDDING_ENDPOINT_URL: ${EMBEDDING_ENDPOINT_URL:-}
+    ports:
+      # Bind localhost only by default (never plaintext 0.0.0.0 LAN).
+      # Host cloudflared can target http://127.0.0.1:8000;
+      # Containerized cloudflared (below) targets http://app:8000.
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+    volumes:
+      - ${SKIN_HEALTH_DATA_DIR:-./data}:/data
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    depends_on:
+      - app
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env}
+
+  embedder:
+    build:
+      context: ./services/embedder
+      dockerfile: Dockerfile
+    profiles: ["embedder"]
+    restart: unless-stopped
+    environment:
+      EMBEDDER_MODEL_ID: ${EMBEDDING_MODEL_ID:-google/medsiglip-448}
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - skin_health_hf_cache:/cache/huggingface
+
+volumes:
+  skin_health_pg_data:
+  skin_health_hf_cache:

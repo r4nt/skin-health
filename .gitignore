@@ -34,6 +34,11 @@ build/
 venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage/
+htmlcov/
 
 # Logs & OS artifacts
 *.log
