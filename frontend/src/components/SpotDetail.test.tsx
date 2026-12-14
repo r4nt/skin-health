@@ -37,6 +37,7 @@ const CAPTURE: Capture = {
     },
   },
   user_notes: "Indirect window light",
+  is_archived: false,
   raw_url: "/api/v1/captures/c1/image?variant=raw",
   thumb_url: "/api/v1/captures/c1/image?variant=thumb",
   calibrated_url: "/api/v1/captures/c1/image?variant=calibrated",
@@ -73,7 +74,7 @@ describe("SpotDetail", () => {
     fireEvent.change(screen.getByDisplayValue("Baseline checked."), {
       target: { value: "Follow up in 3 months." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Update Notes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update Spot" }));
 
     await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(1));
     expect(onSpotUpdated).toHaveBeenCalledTimes(1);

@@ -67,6 +67,35 @@ jobs:
         working-directory: frontend
         run: pnpm build
 
+  e2e:
+    name: End-to-End Browser Test (Fake getUserMedia Camera)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install backend deps
+        working-directory: backend
+        run: uv sync --frozen || uv sync
+      - name: Install frontend deps, build PWA, and install Chromium
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm exec playwright install chromium --with-deps
+      - name: Run Playwright E2E workflow
+        working-directory: frontend
+        run: pnpm test:e2e
+
   privacy-and-docker:
     name: Privacy Guardrails & Production Docker Build
     runs-on: ubuntu-latest
@@ -74,7 +103,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Enforce zero photo-cloud leakage patterns
         run: |
-          if grep -rnE --exclude='*.test.*' 'type=["'"'"']file|MediaStore|DCIM/|Pictures/' frontend/src frontend/public backend/app; then
+          if grep -rnE --exclude='*.test.*' --exclude='*.spec.*' 'type=["'"'"']file|MediaStore|DCIM/|Pictures/|WRITE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES' frontend/src frontend/public backend/app services/embedder android-capture/app/src; then
             echo "Privacy policy violation: forbidden photo-cloud or file-input pattern detected."
             exit 1
           fi

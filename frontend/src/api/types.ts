@@ -83,6 +83,7 @@ export interface Capture {
   quality_score: number | null;
   cv_metrics_json: CaptureCVMetrics | null;
   user_notes: string | null;
+  is_archived: boolean;
   raw_url: string;
   thumb_url: string;
   calibrated_url: string | null;

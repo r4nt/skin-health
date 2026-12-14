@@ -62,6 +62,26 @@ def test_capture_upload_immutability_and_rebuildable_thumbs(
     assert raw_res.status_code == 200
     assert raw_res.content == raw_bytes
 
+    # Edit capture notes and non-destructively archive (immutable raw/ stays untouched!)
+    patched = client.patch(
+        f"/api/v1/captures/{cap['id']}",
+        json={"user_notes": "Updated lighting note", "is_archived": True},
+    )
+    assert patched.status_code == 200
+    assert patched.json()["user_notes"] == "Updated lighting note"
+    assert patched.json()["is_archived"] is True
+    assert client.get(f"/api/v1/spots/{spot_id}/captures").json() == []
+    assert (
+        len(
+            client.get(
+                f"/api/v1/spots/{spot_id}/captures", params={"include_archived": "true"}
+            ).json()
+        )
+        == 1
+    )
+    assert raw_file.is_file() and raw_file.read_bytes() == raw_bytes
+    assert client.patch("/api/v1/captures/missing", json={"is_archived": True}).status_code == 404
+
 
 def test_capture_rejects_bad_sha_and_non_jpeg(client: TestClient, test_env: dict) -> None:
     person_id = client.post("/api/v1/people", json={"display_name": "Jordan Test"}).json()["id"]

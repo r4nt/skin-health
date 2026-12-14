@@ -11,7 +11,7 @@ from app.config import get_settings
 from app.cv.pipeline import DeterministicCVPipeline
 from app.database import get_db
 from app.models import Capture, Spot, new_uuid
-from app.schemas import CaptureRead, ShotType
+from app.schemas import CaptureRead, CaptureUpdate, ShotType
 from app.storage import InvalidImageError, MediaStorage, StorageError
 
 router = APIRouter(tags=["captures"])
@@ -40,6 +40,7 @@ def _to_capture_read(capture: Capture) -> CaptureRead:
         quality_score=capture.quality_score,
         cv_metrics_json=capture.cv_metrics_json,
         user_notes=capture.user_notes,
+        is_archived=capture.is_archived,
         raw_url=f"/api/v1/captures/{capture.id}/image?variant=raw",
         thumb_url=f"/api/v1/captures/{capture.id}/image?variant=thumb",
         calibrated_url=(
@@ -53,6 +54,7 @@ def _to_capture_read(capture: Capture) -> CaptureRead:
 def list_spot_captures(
     spot_id: str,
     shot_type: ShotType | None = Query(default=None),
+    include_archived: bool = Query(default=False),
     db: Session = Depends(get_db),
 ) -> list[CaptureRead]:
     if db.get(Spot, spot_id) is None:
@@ -63,10 +65,32 @@ def list_spot_captures(
         .where(Capture.spot_id == spot_id)
         .order_by(Capture.captured_at.desc())
     )
+    if not include_archived:
+        stmt = stmt.where(Capture.is_archived.is_(False))
     if shot_type is not None:
         stmt = stmt.where(Capture.shot_type == shot_type)
     captures = db.scalars(stmt).all()
     return [_to_capture_read(c) for c in captures]
+
+
+@router.patch("/captures/{capture_id}", response_model=CaptureRead)
+def update_capture(
+    capture_id: str,
+    payload: CaptureUpdate,
+    db: Session = Depends(get_db),
+) -> CaptureRead:
+    capture = db.get(Capture, capture_id)
+    if capture is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Capture not found")
+    updates = payload.model_dump(exclude_unset=True)
+    if "user_notes" in updates and updates["user_notes"] is not None:
+        cleaned = updates["user_notes"].strip()
+        updates["user_notes"] = cleaned or None
+    for field, value in updates.items():
+        setattr(capture, field, value)
+    db.commit()
+    db.refresh(capture)
+    return _to_capture_read(capture)
 
 
 @router.post(

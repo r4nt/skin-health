@@ -29,7 +29,8 @@ def get_due_reminders(
 
     for spot in spots:
         person: Person = spot.person
-        last_captured = max((c.captured_at for c in spot.captures), default=None)
+        visible_caps = [c for c in spot.captures if not c.is_archived]
+        last_captured = max((c.captured_at for c in visible_caps), default=None)
         if last_captured is None:
             due_at = spot.created_at
             never_captured = True

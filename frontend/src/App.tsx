@@ -135,6 +135,18 @@ export function App() {
     setSelectedPersonId(created.id);
   }
 
+  async function handleUpdatePerson(
+    personId: string,
+    payload: {
+      display_name: string;
+      birth_year: number | null;
+      skin_type_fitz: number | null;
+    },
+  ) {
+    const updated = await api.updatePerson(personId, payload);
+    setPeople((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+  }
+
   async function handleCreateSpot(e: FormEvent) {
     e.preventDefault();
     if (!selectedPersonId || !pendingPin || !newSpotLabel.trim()) return;
@@ -216,6 +228,7 @@ export function App() {
             setPendingPin(null);
           }}
           onCreate={handleCreatePerson}
+          onUpdate={handleUpdatePerson}
         />
 
         {dueReminders.length > 0 ? (

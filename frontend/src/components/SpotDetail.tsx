@@ -24,23 +24,28 @@ export function SpotDetail({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [label, setLabel] = useState(spot.label);
   const [status, setStatus] = useState<SpotStatus>(spot.status);
   const [dermNotes, setDermNotes] = useState(spot.derm_notes ?? "");
   const [savingMeta, setSavingMeta] = useState(false);
 
+  const [showArchived, setShowArchived] = useState(false);
   const [activeShotModal, setActiveShotModal] = useState<ShotType | null>(null);
   const [lightboxCapture, setLightboxCapture] = useState<Capture | null>(null);
   const [lightboxVariant, setLightboxVariant] = useState<"raw" | "calibrated" | "crop">("raw");
+  const [lightboxNotes, setLightboxNotes] = useState("");
+  const [savingCapture, setSavingCapture] = useState(false);
   const [reprocessingId, setReprocessingId] = useState<string | null>(null);
 
   useEffect(() => {
+    setLabel(spot.label);
     setStatus(spot.status);
     setDermNotes(spot.derm_notes ?? "");
     let cancelled = false;
     setLoading(true);
     setError(null);
     api
-      .listCaptures(spot.id)
+      .listCaptures(spot.id, showArchived)
       .then((list) => {
         if (!cancelled) setCaptures(list);
       })
@@ -53,7 +58,7 @@ export function SpotDetail({
     return () => {
       cancelled = true;
     };
-  }, [spot.id, spot.status, spot.derm_notes]);
+  }, [spot.id, spot.label, spot.status, spot.derm_notes, showArchived]);
 
   const overlayOptions: OnionSkinOption[] = useMemo(() => {
     if (!activeShotModal) return [];
@@ -80,10 +85,12 @@ export function SpotDetail({
 
   async function handleSaveMeta(e: FormEvent) {
     e.preventDefault();
+    if (!label.trim()) return;
     setSavingMeta(true);
     setError(null);
     try {
       const updated = await api.updateSpot(spot.id, {
+        label: label.trim(),
         status,
         derm_notes: dermNotes.trim() || null,
       });
@@ -92,6 +99,33 @@ export function SpotDetail({
       setError(err instanceof Error ? err.message : "Failed to save spot details");
     } finally {
       setSavingMeta(false);
+    }
+  }
+
+  async function handleSaveCaptureChanges(nextArchived?: boolean) {
+    if (!lightboxCapture) return;
+    setSavingCapture(true);
+    setError(null);
+    try {
+      const updated = await api.updateCapture(lightboxCapture.id, {
+        user_notes: lightboxNotes.trim() || null,
+        ...(nextArchived !== undefined ? { is_archived: nextArchived } : {}),
+      });
+      if (updated.is_archived && !showArchived) {
+        setCaptures((prev) => prev.filter((c) => c.id !== updated.id));
+        setLightboxCapture(null);
+      } else {
+        setCaptures((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+        setLightboxCapture(updated);
+      }
+      const visibleCount = captures.filter((c) =>
+        c.id === updated.id ? !updated.is_archived : !c.is_archived,
+      ).length;
+      onSpotUpdated({ ...spot, capture_count: visibleCount });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update capture");
+    } finally {
+      setSavingCapture(false);
     }
   }
 
@@ -183,6 +217,16 @@ export function SpotDetail({
       <form className="spot-meta-form" onSubmit={handleSaveMeta}>
         <div className="form-grid">
           <label>
+            <span>Spot Label</span>
+            <input
+              type="text"
+              required
+              maxLength={120}
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+            />
+          </label>
+          <label>
             <span>Status</span>
             <select value={status} onChange={(e) => setStatus(e.target.value as SpotStatus)}>
               {STATUSES.map((s) => (
@@ -204,19 +248,29 @@ export function SpotDetail({
         </div>
         <div className="form-actions">
           <button type="submit" className="btn btn-secondary" disabled={savingMeta}>
-            {savingMeta ? "Saving..." : "Update Notes"}
+            {savingMeta ? "Saving..." : "Update Spot"}
           </button>
         </div>
       </form>
 
       {error ? <p className="error-text">{error}</p> : null}
 
-      <FlickerViewer spotId={spot.id} captures={captures} />
+      <FlickerViewer spotId={spot.id} captures={captures.filter((c) => !c.is_archived)} />
 
-      <AnalysisPanel spotId={spot.id} captures={captures} />
+      <AnalysisPanel spotId={spot.id} captures={captures.filter((c) => !c.is_archived)} />
 
       <div className="timeline-section">
-        <h4>Capture History</h4>
+        <div className="row-between">
+          <h4>Capture History</h4>
+          <label className="checkbox-inline">
+            <input
+              type="checkbox"
+              checked={showArchived}
+              onChange={(e) => setShowArchived(e.target.checked)}
+            />
+            <span>Show archived</span>
+          </label>
+        </div>
         {loading ? (
           <p className="muted small">Loading captures...</p>
         ) : captures.length === 0 ? (
@@ -232,6 +286,7 @@ export function SpotDetail({
                     className="thumb-btn"
                     onClick={() => {
                       setLightboxVariant(cap.calibrated_url ? "calibrated" : "raw");
+                      setLightboxNotes(cap.user_notes ?? "");
                       setLightboxCapture(cap);
                     }}
                   >
@@ -417,7 +472,37 @@ export function SpotDetail({
               </div>
             ) : null}
 
-            {lightboxCapture.user_notes ? <p>{lightboxCapture.user_notes}</p> : null}
+            <div className="stacked-form">
+              <label className="stacked-label">
+                <span>Capture Notes</span>
+                <input
+                  type="text"
+                  placeholder="Lighting, framing, or follow-up notes..."
+                  value={lightboxNotes}
+                  onChange={(e) => setLightboxNotes(e.target.value)}
+                />
+              </label>
+              <div className="row-between">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={savingCapture}
+                  onClick={() => void handleSaveCaptureChanges(!lightboxCapture.is_archived)}
+                >
+                  {lightboxCapture.is_archived
+                    ? "Restore Capture"
+                    : "Archive (Keep Immutable Raw)"}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={savingCapture}
+                  onClick={() => void handleSaveCaptureChanges()}
+                >
+                  {savingCapture ? "Saving..." : "Save Capture Notes"}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       ) : null}

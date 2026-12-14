@@ -63,6 +63,15 @@ export const api = {
     skin_type_fitz?: number | null;
   }) => requestJson<Person>("/people", { method: "POST", body: JSON.stringify(body) }),
 
+  updatePerson: (
+    personId: string,
+    body: Partial<{
+      display_name: string;
+      birth_year: number | null;
+      skin_type_fitz: number | null;
+    }>,
+  ) => requestJson<Person>(`/people/${personId}`, { method: "PATCH", body: JSON.stringify(body) }),
+
   listSpots: (personId: string) => requestJson<Spot[]>(`/people/${personId}/spots`),
 
   createSpot: (
@@ -97,7 +106,19 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  listCaptures: (spotId: string) => requestJson<Capture[]>(`/spots/${spotId}/captures`),
+  listCaptures: (spotId: string, includeArchived = false) =>
+    requestJson<Capture[]>(
+      `/spots/${spotId}/captures${includeArchived ? "?include_archived=true" : ""}`,
+    ),
+
+  updateCapture: (
+    captureId: string,
+    body: Partial<{ user_notes: string | null; is_archived: boolean }>,
+  ) =>
+    requestJson<Capture>(`/captures/${captureId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
 
   uploadCapture: async (
     spotId: string,

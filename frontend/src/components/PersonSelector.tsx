@@ -10,6 +10,14 @@ interface PersonSelectorProps {
     birth_year: number | null;
     skin_type_fitz: number | null;
   }) => Promise<void>;
+  onUpdate?: (
+    personId: string,
+    payload: {
+      display_name: string;
+      birth_year: number | null;
+      skin_type_fitz: number | null;
+    },
+  ) => Promise<void>;
 }
 
 const FITZ_LABELS: Record<number, string> = {
@@ -26,31 +34,64 @@ export function PersonSelector({
   selectedPersonId,
   onSelect,
   onCreate,
+  onUpdate,
 }: PersonSelectorProps) {
-  const [showForm, setShowForm] = useState(false);
+  const [formMode, setFormMode] = useState<"closed" | "create" | "edit">("closed");
   const [name, setName] = useState("");
   const [birthYear, setBirthYear] = useState("");
   const [fitz, setFitz] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const selectedPerson = people.find((p) => p.id === selectedPersonId) ?? null;
+
+  function openCreate() {
+    if (formMode === "create") {
+      setFormMode("closed");
+      return;
+    }
+    setName("");
+    setBirthYear("");
+    setFitz("");
+    setError(null);
+    setFormMode("create");
+  }
+
+  function openEdit() {
+    if (!selectedPerson) return;
+    if (formMode === "edit") {
+      setFormMode("closed");
+      return;
+    }
+    setName(selectedPerson.display_name);
+    setBirthYear(selectedPerson.birth_year ? String(selectedPerson.birth_year) : "");
+    setFitz(selectedPerson.skin_type_fitz ? String(selectedPerson.skin_type_fitz) : "");
+    setError(null);
+    setFormMode("edit");
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
     setSaving(true);
     setError(null);
+    const payload = {
+      display_name: name.trim(),
+      birth_year: birthYear ? Number(birthYear) : null,
+      skin_type_fitz: fitz ? Number(fitz) : null,
+    };
     try {
-      await onCreate({
-        display_name: name.trim(),
-        birth_year: birthYear ? Number(birthYear) : null,
-        skin_type_fitz: fitz ? Number(fitz) : null,
-      });
+      if (formMode === "edit" && selectedPerson && onUpdate) {
+        await onUpdate(selectedPerson.id, payload);
+      } else {
+        await onCreate(payload);
+      }
       setName("");
       setBirthYear("");
       setFitz("");
-      setShowForm(false);
+      setFormMode("closed");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create profile");
+      setError(err instanceof Error ? err.message : "Could not save profile");
     } finally {
       setSaving(false);
     }
@@ -69,7 +110,10 @@ export function PersonSelector({
                 role="tab"
                 aria-selected={active}
                 className={active ? "pill pill-active" : "pill"}
-                onClick={() => onSelect(person.id)}
+                onClick={() => {
+                  setFormMode("closed");
+                  onSelect(person.id);
+                }}
               >
                 <span>{person.display_name}</span>
                 {person.skin_type_fitz ? (
@@ -83,6 +127,11 @@ export function PersonSelector({
           ) : null}
         </div>
         <div className="btn-group">
+          {selectedPerson && onUpdate ? (
+            <button type="button" className="btn btn-secondary" onClick={openEdit}>
+              {formMode === "edit" ? "Cancel Edit" : "Edit Profile"}
+            </button>
+          ) : null}
           {selectedPersonId ? (
             <a
               href={`/api/v1/people/${selectedPersonId}/export.pdf`}
@@ -92,17 +141,13 @@ export function PersonSelector({
               Annual Visit PDF
             </a>
           ) : null}
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => setShowForm((prev) => !prev)}
-          >
-            {showForm ? "Cancel" : "+ Family Member"}
+          <button type="button" className="btn btn-secondary" onClick={openCreate}>
+            {formMode === "create" ? "Cancel" : "+ Family Member"}
           </button>
         </div>
       </div>
 
-      {showForm ? (
+      {formMode !== "closed" ? (
         <form className="inline-form" onSubmit={handleSubmit}>
           <div className="form-grid">
             <label>
@@ -142,7 +187,11 @@ export function PersonSelector({
           {error ? <p className="error-text">{error}</p> : null}
           <div className="form-actions">
             <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? "Saving..." : "Save Profile"}
+              {saving
+                ? "Saving..."
+                : formMode === "edit"
+                  ? "Update Profile"
+                  : "Save Profile"}
             </button>
           </div>
         </form>

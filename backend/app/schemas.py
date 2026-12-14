@@ -79,10 +79,16 @@ class CaptureRead(BaseModel):
     quality_score: float | None
     cv_metrics_json: dict | None
     user_notes: str | None
+    is_archived: bool = False
     raw_url: str = ""
     thumb_url: str = ""
     calibrated_url: str | None = None
     crop_url: str | None = None
+
+
+class CaptureUpdate(BaseModel):
+    user_notes: str | None = None
+    is_archived: bool | None = None
 
 
 class QualityCheckResponse(BaseModel):

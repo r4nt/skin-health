@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     CheckConstraint,
     DateTime,
     Float,
@@ -132,6 +133,7 @@ class Capture(Base):
     quality_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     cv_metrics_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     user_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     spot: Mapped["Spot"] = relationship(back_populates="captures")
 

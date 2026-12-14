@@ -10,7 +10,8 @@ router = APIRouter(tags=["spots"])
 
 
 def _to_spot_read(spot: Spot) -> SpotRead:
-    last_cap = max((c.captured_at for c in spot.captures), default=None)
+    visible_caps = [c for c in spot.captures if not c.is_archived]
+    last_cap = max((c.captured_at for c in visible_caps), default=None)
     return SpotRead(
         id=spot.id,
         person_id=spot.person_id,
@@ -21,7 +22,7 @@ def _to_spot_read(spot: Spot) -> SpotRead:
         status=spot.status,  # type: ignore[arg-type]
         derm_notes=spot.derm_notes,
         created_at=spot.created_at,
-        capture_count=len(spot.captures),
+        capture_count=len(visible_caps),
         last_captured_at=last_cap,
     )
 
