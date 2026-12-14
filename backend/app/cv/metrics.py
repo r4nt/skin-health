@@ -18,6 +18,7 @@ class DetailedLesionAnalysis:
     area_px: float | None
     segmented: bool
     crop_path: Path | None
+    lesion_bbox: tuple[int, int, int, int] | None = None  # (x0, y0, x1, y1)
 
 
 def _opencv_lab_to_cie(lab_pixel: np.ndarray) -> np.ndarray:
@@ -201,9 +202,11 @@ class OpenCVLesionAnalyzer:
             major_axis_mm = round(major_axis_px / px_per_mm, 3)
             area_mm2 = round(area_px / (px_per_mm * px_per_mm), 3)
 
+        x, y, bw, bh = cv2.boundingRect(best_contour)
+        lesion_bbox = (int(x), int(y), int(x + bw), int(y + bh))
+
         crop_saved: Path | None = None
         if crop_output_path is not None:
-            x, y, bw, bh = cv2.boundingRect(best_contour)
             side = int(round(max(bw, bh) * 2.2))
             side = max(side, 96)
             cx = x + bw // 2
@@ -228,6 +231,7 @@ class OpenCVLesionAnalyzer:
             area_px=round(area_px, 2),
             segmented=True,
             crop_path=crop_saved,
+            lesion_bbox=lesion_bbox,
         )
 
     def _save_fallback_crop(self, bgr: np.ndarray, crop_output_path: Path | None) -> Path | None:

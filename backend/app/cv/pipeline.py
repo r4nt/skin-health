@@ -11,7 +11,7 @@ from pathlib import Path
 from app.cv.alignment import OpenCVECCAligner
 from app.cv.calibration import OpenCVCalibrationDetector
 from app.cv.interfaces import AlignedPair, CalibrationResult, QualityGateResult
-from app.cv.io_utils import load_bgr_from_path
+from app.cv.io_utils import load_bgr_from_path, save_bgr_jpeg_atomic
 from app.cv.metrics import OpenCVLesionAnalyzer
 from app.cv.quality import OpenCVQualityAssessor
 from app.storage import MediaStorage
@@ -164,3 +164,67 @@ class DeterministicCVPipeline:
         pair = self.aligner.align(src_t0, src_t1, out_dir)
         meta_path.write_text(f"{pair.alignment_method}|{pair.alignment_score}", encoding="utf-8")
         return pair
+
+    def ensure_aligned_vlm_crops(
+        self,
+        person_id: str,
+        spot_id: str,
+        baseline_id: str,
+        baseline_raw_path: str,
+        current_id: str,
+        current_raw_path: str,
+        force_rebuild: bool = False,
+    ) -> tuple[AlignedPair, Path, Path]:
+        """Return ECC-aligned pair plus identical-coordinate tight lesion crops for VLM egress."""
+        pair = self.ensure_aligned_pair(
+            person_id=person_id,
+            spot_id=spot_id,
+            baseline_id=baseline_id,
+            baseline_raw_path=baseline_raw_path,
+            current_id=current_id,
+            current_raw_path=current_raw_path,
+            force_rebuild=force_rebuild,
+        )
+        out_dir = self.aligned_dir_for(person_id, spot_id, baseline_id, current_id)
+        t0_crop_path = out_dir / "t0_crop.jpg"
+        t1_crop_path = out_dir / "t1_crop.jpg"
+        if not force_rebuild and t0_crop_path.is_file() and t1_crop_path.is_file():
+            return pair, t0_crop_path, t1_crop_path
+
+        bgr_t0 = load_bgr_from_path(pair.baseline_crop_path)
+        bgr_t1 = load_bgr_from_path(pair.current_crop_path)
+        h, w = bgr_t0.shape[:2]
+
+        # Exclude any visible calibration card before locating the shared lesion ROI
+        cal_t0 = self.calibration.detect_and_normalize_bgr(bgr_t0, output_path=None)
+        card_bbox = cal_t0.card_exclusion_bbox
+
+        les_t0 = self.lesion.analyze_bgr(bgr_t0, card_exclusion_bbox=card_bbox)
+        les_t1 = self.lesion.analyze_bgr(bgr_t1, card_exclusion_bbox=card_bbox)
+
+        bboxes = [b for b in (les_t0.lesion_bbox, les_t1.lesion_bbox) if b is not None]
+        if bboxes:
+            ux0 = min(b[0] for b in bboxes)
+            uy0 = min(b[1] for b in bboxes)
+            ux1 = max(b[2] for b in bboxes)
+            uy1 = max(b[3] for b in bboxes)
+            side = max(96, int(round(max(ux1 - ux0, uy1 - uy0) * 2.2)))
+            side = min(side, min(w, h))
+            cx = (ux0 + ux1) // 2
+            cy = (uy0 + uy1) // 2
+            x0 = max(0, cx - side // 2)
+            y0 = max(0, cy - side // 2)
+            x1 = min(w, x0 + side)
+            y1 = min(h, y0 + side)
+            x0 = max(0, x1 - side)
+            y0 = max(0, y1 - side)
+        else:
+            side = max(64, int(round(min(h, w) * 0.6)))
+            y0 = max(0, (h - side) // 2)
+            x0 = max(0, (w - side) // 2)
+            y1 = min(h, y0 + side)
+            x1 = min(w, x0 + side)
+
+        save_bgr_jpeg_atomic(bgr_t0[y0:y1, x0:x1], t0_crop_path, quality=92)
+        save_bgr_jpeg_atomic(bgr_t1[y0:y1, x0:x1], t1_crop_path, quality=92)
+        return pair, t0_crop_path, t1_crop_path

@@ -186,10 +186,7 @@ def create_analysis_run(
         ) from exc
 
     pipeline = DeterministicCVPipeline(storage)
-    crop_t0 = _ensure_crop_for_capture(pipeline, spot.person_id, spot.id, baseline)
-    crop_t1 = _ensure_crop_for_capture(pipeline, spot.person_id, spot.id, current)
-
-    aligned = pipeline.ensure_aligned_pair(
+    aligned, aligned_crop_t0, aligned_crop_t1 = pipeline.ensure_aligned_vlm_crops(
         person_id=spot.person_id,
         spot_id=spot.id,
         baseline_id=baseline.id,
@@ -242,8 +239,8 @@ def create_analysis_run(
             spot_id=spot.id,
             baseline_capture_id=baseline.id,
             current_capture_id=current.id,
-            baseline_crop_path=crop_t0,
-            current_crop_path=crop_t1,
+            baseline_crop_path=aligned_crop_t0,
+            current_crop_path=aligned_crop_t1,
             tool_inputs=raw_tool_inputs,
             baseline_shot_type=baseline.shot_type,
             current_shot_type=current.shot_type,
