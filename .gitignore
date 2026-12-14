@@ -1,0 +1,42 @@
+# Private user/family health data & local storage (never commit)
+data/
+private/
+storage/
+uploads/
+backups/
+exports/
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.dump
+
+# Secrets & environment configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+service-account*.json
+
+# Dependencies & build outputs
+node_modules/
+dist/
+build/
+.vite/
+.next/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Logs & OS artifacts
+*.log
+.DS_Store
+Thumbs.db
+*.local
